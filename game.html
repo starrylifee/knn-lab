@@ -56,6 +56,7 @@
 .apptteul-policies a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .site-footer:has(> .apptteul-policies) { flex-wrap: wrap; }
 </style>
+<link rel="stylesheet" href="css/game-result.css">
 </head>
 <body>
 <div class="topbar">
@@ -115,9 +116,9 @@
         <summary>📖 글로 읽기</summary>
         <p>① 모둠이 번갈아 보드를 눌러 <strong>말을 2개씩</strong> 놓아요.</p>
         <p>② <strong>⭐ 별</strong>이 떨어지면, 별과 <strong>가장 가까운 이웃 K명</strong>이 투표해요.</p>
-        <p>③ 표가 많은 모둠이 별을 가져가요. 동점이면 더 가까운 말이 이겨요.</p>
+        <p>③ 표가 가장 많은 모둠이 별을 가져가요. 동점인 모둠끼리는 별에 더 가까운 말로 정해요.</p>
         <p>④ 라운드가 갈수록 K가 커져요 — 한 명만 믿기(K=1)에서 여러 명에게 묻기(K=3, 5)로!</p>
-        <p>⑤ 마지막엔 <strong>땅 나누기</strong> — 보드의 모든 곳을 KNN으로 색칠해 넓은 모둠을 알아봐요.</p>
+        <p>⑤ <strong>별이 가장 많은 모둠이 우승!</strong> 별이 같으면 땅의 칸 수를 비교해요. 칸 수도 같으면 공동 우승이에요.</p>
       </details>
       <details class="rule">
         <summary>🧑‍🏫 선생님 팁</summary>
@@ -143,6 +144,95 @@
   </div>
 </div>
 
+<!-- 실제 경기에서 사용한 말과 마지막 K로 계산한 결과 -->
+<div id="final-page" hidden>
+  <header>
+    <div class="game-name">
+      <svg class="mark" viewBox="0 0 46 46" aria-hidden="true">
+      <rect x="2" y="2" width="42" height="42" rx="12" fill="#172231"/>
+      <circle cx="15" cy="15" r="6.5" fill="#ff7867"/><path d="M26 9h11v11H26zM9 26h11v11H9z" fill="#78b3ff"/>
+      <path d="m31 22 2.4 5.7 6.2.4-4.8 4 1.7 6.3-5.5-3.6-5.6 3.6 1.7-6.3-4.8-4 6.2-.4z" fill="#ffdb41"/>
+    </svg><h1>KNN 땅따먹기</h1>
+    </div>
+    <button id="rulesButton" type="button" aria-haspopup="dialog" aria-controls="rules">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg>놀이 규칙
+    </button>
+  </header>
+  <main>
+    <section aria-label="마지막 라운드의 모둠별 땅">
+      <div class="status">
+        <strong class="stage" id="stage"></strong>
+        <span id="final-k"></span>
+      </div>
+      <div class="frame">
+        <svg id="map" viewBox="0 0 960 540" role="application" tabindex="0" aria-label="모둠별 땅 지도. 칸을 누르거나 방향키로 옮겨 이웃의 투표를 확인하세요.">
+          <defs>
+          <pattern id="grid" x="24" y="24" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 12V0H12" fill="none" stroke="#fff" stroke-opacity=".52" stroke-width="1.5"/></pattern>
+          <g id="redPiece" stroke="#172231" stroke-width="3.1">
+            <circle cy="5" r="20" fill="#172231"/><circle r="20" fill="#ff5b50"/>
+            <path d="M-13-8Q-9-14-4-14" fill="none" stroke="#ffbbae" stroke-linecap="round"/>
+            <path d="M-4-2v5M5-2v5" stroke-width="4.1" stroke-linecap="round"/>
+          </g>
+          <g id="bluePiece" stroke="#172231" stroke-width="3.1">
+            <rect x="-19" y="-14" width="38" height="38" rx="9" fill="#172231"/>
+            <rect x="-19" y="-19" width="38" height="38" rx="9" fill="#256afd"/>
+            <path d="M-12-8V-12H-4" fill="none" stroke="#9fcaff" stroke-linecap="round"/>
+            <path d="M-5-2v5M4-2v5" stroke="#fff" stroke-width="4.1" stroke-linecap="round"/>
+          </g>
+          <g id="greenPiece" stroke="#172231" stroke-width="3.1" stroke-linejoin="round">
+            <path d="M0-19 22 21H-22Z" fill="#172231"/>
+            <path d="M0-24 22 16H-22Z" fill="#28b676"/>
+            <path d="m-10-2 6-10" fill="none" stroke="#b5ffce" stroke-linecap="round"/>
+            <path d="M-5 1v5M5 1v5" stroke-width="4.1" stroke-linecap="round"/>
+          </g>
+          <g id="purplePiece" stroke="#172231" stroke-width="3.1" stroke-linejoin="round">
+            <path d="M0-18 23 5 0 28-23 5Z" fill="#172231"/>
+            <path d="M0-23 23 0 0 23-23 0Z" fill="#a272ed"/>
+            <path d="M-13-1-4-10" fill="none" stroke="#ede0ff" stroke-linecap="round"/>
+            <path d="M-5-2v5M5-2v5" stroke="#fff" stroke-width="4.1" stroke-linecap="round"/>
+          </g>
+          <g id="goldStar"><path d="M0-24 7-9 24-7 12 5 15 22 0 14-15 22-12 5-24-7-7-9Z" fill="#ffdd43" stroke="#172231" stroke-width="3.8" stroke-linejoin="round"/><path d="M-5-3-12-2" stroke="#fffad3" stroke-width="4" stroke-linecap="round"/></g>
+        </defs>
+          <g id="areas"></g>
+          <rect id="land-grid" x="24" y="24" width="900" height="480" fill="url(#grid)"/>
+          <path id="boundary" fill="none" stroke="#24384f" stroke-width="2.2" stroke-linejoin="round"/>
+          <g id="links"></g>
+          <g id="pieces"></g>
+          <g id="stars"></g>
+          <g id="cursor"></g>
+        </svg>
+      </div>
+      <div class="legend">
+        <div id="vote" role="status" aria-label="이 칸의 투표" aria-atomic="true"></div>
+        <span class="tip">다른 칸도 눌러 보세요</span>
+      </div>
+    </section>
+    <section class="resultPanel" aria-label="우승 근거">
+      <div class="ribbon">
+        <svg width="25" height="25" viewBox="0 0 26 26" stroke="currentColor" stroke-width="2" fill="#ffda45" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <path d="M7 6H2c0 5 2 7 6 7M19 6h5c0 5-2 7-6 7"/><path d="M7 3h12v7a6 6 0 0 1-12 0zM13 16v6M8 23h10"/>
+        </svg>최종 결과
+      </div>
+      <h2 id="result" tabindex="-1" aria-describedby="reason"></h2>
+      <p id="reason"></p>
+      <ol id="scores" aria-label="모둠별 별과 칸 수"></ol>
+      <button id="play-again" type="button">한 판 더
+        <svg width="24" height="24" viewBox="0 0 24 24" stroke="#ffda45" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18m-8-8 8 8-8 8"/></svg>
+      </button>
+      <button id="change-setup" type="button">모둠 수·난이도 바꾸기</button>
+    </section>
+  </main>
+  <dialog id="rules" aria-labelledby="rulesTitle">
+    <h2 id="rulesTitle">어떻게 우승을 정할까요?</h2>
+    <ol>
+      <li>별을 가장 많이 모은 모둠이 이겨요.</li>
+      <li>별이 같으면 땅을 더 많이 차지한 모둠이 이겨요. 칸 수도 같으면 공동 우승이에요.</li>
+      <li id="final-rule"></li>
+    </ol>
+    <form method="dialog"><button>알겠어요</button></form>
+  </dialog>
+</div>
+
 <footer class="site-footer">
   <img src="img/algorhythm.png" alt="AIgoRhythm 연구회 로고">
   <p>© 2026 <strong>AIgoRhythm</strong> 연구회 · KNN 알고리즘 교실. All rights reserved.</p>
@@ -155,6 +245,8 @@
 </footer>
 
 <script src="js/knn.js"></script>
+<script src="js/game-rules.js"></script>
+<script src="js/game-result.js"></script>
 <script src="js/game.js"></script>
 <script src="js/game-intro.js"></script>
 <script src="/teacher-footer.js" defer></script>

@@ -17,7 +17,7 @@ let teamCount = 3;
 let level = "easy";         // easy: K 1,1,3,3 / hard: K 1,1,3,3,5
 let ROUND_K = [];
 
-let teams = [];             // {name, color, stars, land}
+let teams = [];             // {name, color, stars}
 let pieces = [];            // {x, y, team}
 let placeQueue = [];        // 이번 라운드에 말 놓을 팀 순서
 let roundIdx = 0;
@@ -27,6 +27,19 @@ let starHistory = [];       // 지난 라운드 별들 {x, y, winner}
 
 const canvas = $("#game-board");
 const ctx = canvas.getContext("2d");
+const rules = createGameRules(nearest);
+const finalBoard = createResultBoard(rules, {
+  replay() {
+    resetAll();
+    startGame();
+    canvas.scrollIntoView({ block: "center" });
+  },
+  setup() {
+    resetAll();
+    $("#start-btn").focus({ preventScroll: true });
+    $("#setup-card").scrollIntoView({ block: "center" });
+  },
+});
 
 /* ---------- 설정 ---------- */
 
@@ -48,6 +61,7 @@ $("#next-btn").addEventListener("click", nextRound);
 $("#territory-toggle").addEventListener("change", draw);
 
 function resetAll() {
+  finalBoard.hide();
   teams = []; pieces = []; starHistory = []; lastStar = null;
   roundIdx = 0; phase = "setup";
   $("#setup-card").style.display = "";
@@ -62,7 +76,7 @@ function resetAll() {
 
 function startGame() {
   ROUND_K = level === "easy" ? [1, 1, 3, 3] : [1, 1, 3, 3, 5];
-  teams = TEAM_META.slice(0, teamCount).map((t) => ({ ...t, stars: 0, land: 0 }));
+  teams = TEAM_META.slice(0, teamCount).map((t) => ({ ...t, stars: 0 }));
   pieces = []; starHistory = []; lastStar = null;
   roundIdx = 0;
   $("#setup-card").style.display = "none";
@@ -151,16 +165,7 @@ function dropStar() {
   } while (tries < 60 && pieces.some((p) => Math.hypot(p.x - x, p.y - y) < 34));
 
   const k = Math.min(ROUND_K[roundIdx], pieces.length);
-  const nb = nearest([x, y], pieces, k, (p) => [p.x, p.y]);
-
-  // 투표 집계 — 동점이면 더 가까운 말이 속한 모둠 (nb는 가까운 순서라 먼저 나온 팀이 이긴다)
-  const votes = {};
-  nb.forEach((n) => { votes[n.item.team] = (votes[n.item.team] || 0) + 1; });
-  let winner = null, best = -1;
-  nb.forEach((n) => {
-    const t = n.item.team;
-    if (votes[t] > best) { best = votes[t]; winner = t; }
-  });
+  const { neighbors: nb, votes, winner, tied } = rules.voteAt(x, y, pieces, k);
 
   teams[winner].stars++;
   lastStar = { x, y, nb, votes, winner };
@@ -168,11 +173,10 @@ function dropStar() {
   $("#drop-btn").style.display = "none";
 
   const voteTxt = Object.keys(votes).map((t) => `${teams[t].name.replace(" 모둠", "")} ${votes[t]}표`).join(" · ");
-  const tie = Object.values(votes).filter((v) => v === best).length > 1;
   const v = $("#verdict");
-  v.style.display = "";
+  v.style.display = "block";
   v.innerHTML = `⭐ 이웃 ${k}명의 투표: <strong>${voteTxt}</strong><br>
-    ${tie ? `동점! 이럴 땐 <strong>더 가까운 말</strong>이 있는 모둠이 이겨요.<br>` : ""}
+    ${tied ? `동점인 모둠 중 <strong>별에 더 가까운 말</strong>이 있는 모둠이 이겨요.<br>` : ""}
     👉 별은 <strong style="color:${teams[winner].color}">${teams[winner].name}</strong> 땅!`;
   setMsg(`별은 ${teams[winner].name} 차지!`,
     k === 1 ? "지금은 가장 가까운 한 명이 전부 정해요. 다음엔 여러 명에게 물어봐요!"
@@ -186,6 +190,7 @@ function dropStar() {
 }
 
 function nextRound() {
+  if (phase !== "reveal") return;
   if (lastStar) starHistory.push({ x: lastStar.x, y: lastStar.y, winner: lastStar.winner });
   if (roundIdx === ROUND_K.length - 1) { endGame(); return; }
   roundIdx++;
@@ -202,63 +207,26 @@ function endGame() {
   $("#verdict").style.display = "none";
   $("#territory-toggle").checked = true;
 
-  const counts = computeTerritory();
-  const total = counts.reduce((s, c) => s + c, 0);
-  teams.forEach((t, i) => { t.land = Math.round((counts[i] / total) * 100); });
-
-  // 우승: 별 우선, 동점이면 땅 넓이
-  const ranked = teams.map((t, i) => ({ ...t, i }))
-    .sort((a, b) => (b.stars - a.stars) || (b.land - a.land));
-  const champ = ranked[0];
-
-  setMsg(`🏆 우승은 ${champ.name}! (⭐ ${champ.stars}개 · 땅 ${champ.land}%)`,
-    "보드의 모든 곳을 '여기에 별이 떨어지면 누구 땅?'으로 색칠한 게 아래 지도예요 — 이 경계선을 KNN 결정 경계라고 해요.");
-
-  const v = $("#verdict");
-  v.style.display = "";
-  v.innerHTML = ranked.map((t, ri) =>
-    `${ri === 0 ? "🥇" : ri === 1 ? "🥈" : ri === 2 ? "🥉" : "🎖"} <strong style="color:${t.color}">${t.name}</strong> — ⭐ ${t.stars}개 · 땅 ${t.land}%`
-  ).join("<br>") + `<br><span class="hint">다시 하려면 오른쪽 위 '처음부터'를 누르세요.</span>`;
-  renderTeams();
-  draw();
+  const board = computeTerritory();
+  finalBoard.show({ board, teams, pieces, stars: starHistory, round: roundIdx + 1 });
 }
 
 /* ---------- 그리기 ---------- */
 
 function computeTerritory() {
-  // 현재 K로 보드 전체를 촘촘히 검사해 각 지점의 주인을 정한다 (결정 경계)
-  const k = Math.min(ROUND_K[Math.min(roundIdx, ROUND_K.length - 1)], pieces.length);
-  const counts = teams.map(() => 0);
-  if (!pieces.length) return counts;
-  const step = 12;
-  for (let gx = MARGIN; gx < canvas.width - MARGIN; gx += step) {
-    for (let gy = MARGIN; gy < canvas.height - MARGIN; gy += step) {
-      const nb = nearest([gx, gy], pieces, k, (p) => [p.x, p.y]);
-      const votes = {};
-      nb.forEach((n) => { votes[n.item.team] = (votes[n.item.team] || 0) + 1; });
-      let w = null, best = -1;
-      nb.forEach((n) => { const t = n.item.team; if (votes[t] > best) { best = votes[t]; w = t; } });
-      counts[w]++;
-    }
-  }
-  return counts;
+  return rules.territory({
+    width: canvas.width, height: canvas.height, margin: MARGIN, pieces,
+    k: Math.min(ROUND_K[roundIdx], pieces.length), teamCount: teams.length,
+  });
 }
 
 function drawTerritory() {
-  const k = Math.min(ROUND_K[Math.min(roundIdx, ROUND_K.length - 1)], pieces.length);
-  if (!pieces.length) return;
-  const step = 12;
-  for (let gx = MARGIN; gx < canvas.width - MARGIN; gx += step) {
-    for (let gy = MARGIN; gy < canvas.height - MARGIN; gy += step) {
-      const nb = nearest([gx, gy], pieces, k, (p) => [p.x, p.y]);
-      const votes = {};
-      nb.forEach((n) => { votes[n.item.team] = (votes[n.item.team] || 0) + 1; });
-      let w = null, best = -1;
-      nb.forEach((n) => { const t = n.item.team; if (votes[t] > best) { best = votes[t]; w = t; } });
-      ctx.fillStyle = teams[w].color + "2e";
-      ctx.fillRect(gx - step / 2, gy - step / 2, step, step);
-    }
-  }
+  const { cells, cols, step, margin } = computeTerritory();
+  cells.forEach((owner, i) => {
+    const x = margin + (i % cols) * step, y = margin + Math.floor(i / cols) * step;
+    ctx.fillStyle = teams[owner].color + "2e";
+    ctx.fillRect(x - step / 2, y - step / 2, step, step);
+  });
 }
 
 function draw() {

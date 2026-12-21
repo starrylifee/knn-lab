@@ -26,7 +26,7 @@
     { dur: 3200, cap: "② 별⭐이 떨어져요 — 여긴 누구 땅일까?" },
     { dur: 4600, cap: "③ 처음엔 별과 가장 가까운 딱 한 명이 정해요 (K = 1)" },
     { dur: 5600, cap: "④ 라운드가 지나면 K = 3 — 가까운 3명이 투표해요!" },
-    { dur: 5600, cap: "⑤ 마지막엔 모든 곳을 색칠해 땅을 나눠요 — KNN 결정 경계!" },
+    { dur: 5600, cap: "⑤ 별이 많으면 우승! 별이 같으면 땅의 칸 수를 비교해요." },
   ];
 
   let sceneIdx = 0, sceneStart = 0, rafId = null, playing = false;
@@ -145,7 +145,7 @@
     }
     if (t < 0.75) { c.strokeStyle = "#94a3b8"; c.lineWidth = 2; c.beginPath(); c.moveTo(sweepX, 30); c.lineTo(sweepX, cv.height - 30); c.stroke(); }
     allPieces(); star(STAR.x, STAR.y, 30);
-    if (t > 0.8) bubble(cv.width / 2, 90, "땅이 넓은 모둠이 최종 승리! 🏆", INK);
+    if (t > 0.8) bubble(cv.width / 2, 90, "별도 같고 칸 수도 같으면 공동 우승!", INK);
   }
 
   const RENDER = [scene0, scene1, scene2, scene3, scene4];
@@ -158,12 +158,13 @@
 
   function tick(now) {
     if (!playing) return;
-    const t = (now - sceneStart) / SCENES[sceneIdx].dur;
+    // The first frame timestamp may precede the performance.now() in play().
+    const t = Math.max(0, now - sceneStart) / SCENES[sceneIdx].dur;
     if (t >= 1) {
       if (sceneIdx < SCENES.length - 1) { sceneIdx++; sceneStart = now; capEl.textContent = SCENES[sceneIdx].cap; renderDots(); }
       else { finish(); return; }
     }
-    RENDER[sceneIdx](Math.min((now - sceneStart) / SCENES[sceneIdx].dur, 1));
+    RENDER[sceneIdx](t >= 1 ? 0 : t);
     rafId = requestAnimationFrame(tick);
   }
 
